@@ -805,6 +805,8 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
 }
 
 public extension StateStore {
+    /// Adds a child and notifies observers before insertion. Use `addChildIfNeeded`
+    /// for initial child setup during view construction.
     func addChild<VM: BasicViewModel>(_ child: VM, key: String = VM.viewModelDefaultKey) {
         addChild(child, key: key) { child, key in
 #if DEBUG
@@ -813,6 +815,9 @@ public extension StateStore {
         }
     }
 
+    /// Adds an initial child synchronously without publishing a change to observers.
+    /// Use during view construction; the child expression is evaluated only if its key is absent.
+    /// For dynamic additions that need to update existing views, use `addChild`.
     func addChildIfNeeded<VM: BasicViewModel>(
         _ child: @autoclosure () -> VM,
         key: String = VM.viewModelDefaultKey
