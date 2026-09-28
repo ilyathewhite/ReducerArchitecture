@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.2
+
+- Require AsyncNavigation 2.0.2, including utility-window frame persistence and the fix for publishing changes during initial child setup.
+- Document initial child-store registration with `addChildIfNeeded` and dynamic registration with `addChild`.
+
 ## 2.0.1
 
 This release completes the Swift 6 migration started in 2.0.0. Despite the patch version,
