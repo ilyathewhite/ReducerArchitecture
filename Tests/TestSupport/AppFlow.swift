@@ -23,11 +23,11 @@ struct AppFlow {
     func pickDelimiter() -> NavigationNode<DelimiterPicker> {
         .init(DelimiterPicker.store(), proxy)
     }
-    
+
     func finish(result: String) -> NavigationNode<Done> {
         .init(Done.store(value: result), proxy)
     }
-    
+
     func pickStrings(result: [String], remainingCount: Int, callback: @escaping ([String]) async -> Void) async {
         if remainingCount == 0 {
             await callback(result)
@@ -40,7 +40,7 @@ struct AppFlow {
             }
         }
     }
-    
+
     func run() async {
         let rootIndex = proxy.currentIndex
         switch flow {
@@ -55,7 +55,7 @@ struct AppFlow {
                     }
                 }
             }
-            
+
         case "Pair":
             await pickInt().then { intValue, _ in
                 await pickString(title: nil).then { stringValue, _ in
@@ -64,7 +64,7 @@ struct AppFlow {
                     }
                 }
             }
-            
+
         default:
             await finish(result: "Unknown Flow").then { _, _ in
                 proxy.pop(to: rootIndex)

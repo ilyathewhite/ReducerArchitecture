@@ -62,7 +62,7 @@ extension StateStore {
     {
         send(.set(keyPath, value, animation: animation))
     }
-    
+
     public func binding<StoreState, T: PropertyListRepresentable & Equatable>(
         _ keyPath: WritableKeyPath<Nsp.StoreState, T>,
         animation: Animation? = nil
@@ -72,8 +72,8 @@ extension StateStore {
     {
         self.binding(keyPath, { Nsp.setAction(keyPath, $0) }, animation: animation)
     }
-    
-    
+
+
     public func binding<StoreState, T: PropertyListRepresentable>(
         _ keyPath: WritableKeyPath<Nsp.StoreState, T>,
         animation: Animation? = nil

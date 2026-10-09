@@ -585,11 +585,7 @@ final class SessionGraphRecorder {
         containingBatchID: SessionGraph.BatchID?
     ) -> SessionGraph.ActionID {
         var operations: [SessionGraphRecorderOperation] = []
-        ensureInitialStateNodeIfNeeded(
-            capturedAt: receivedAt,
-            state: stateBefore,
-            operations: &operations
-        )
+        ensureInitialStateNodeIfNeeded(capturedAt: receivedAt, state: stateBefore, operations: &operations)
 
         let actionID = makeActionID()
         let node = SessionGraph.ActionNode(
@@ -615,11 +611,7 @@ final class SessionGraphRecorder {
             operations.append(
                 .appendEdge(
                 .nested(
-                    .init(
-                        order: makeOrder(),
-                        parentNodeID: parentActionID.rawValue,
-                        childNodeID: actionID.rawValue
-                    )
+                    .init(order: makeOrder(), parentNodeID: parentActionID.rawValue, childNodeID: actionID.rawValue)
                 )
             )
             )
@@ -723,15 +715,7 @@ final class SessionGraphRecorder {
         )
         enqueue([
             .upsertNode(.mutation(node)),
-            .appendEdge(
-                .applied(
-                    .init(
-                        order: makeOrder(),
-                        actionID: actionID,
-                        mutationID: mutationID
-                    )
-                )
-            )
+            .appendEdge(.applied(.init(order: makeOrder(), actionID: actionID, mutationID: mutationID)))
         ])
         return mutationID
     }
@@ -743,42 +727,18 @@ final class SessionGraphRecorder {
         stateAfter: [CodePropertyValuePair]
     ) {
         var operations: [SessionGraphRecorderOperation] = []
-        ensureInitialStateNodeIfNeeded(
-            capturedAt: appliedAt,
-            state: stateBefore,
-            operations: &operations
-        )
+        ensureInitialStateNodeIfNeeded(capturedAt: appliedAt, state: stateBefore, operations: &operations)
         guard let inputStateID = latestStateNodeID else {
             return
         }
 
         operations.append(
-            .appendEdge(
-                .stateInput(
-                    .init(
-                        order: makeOrder(),
-                        stateID: inputStateID,
-                        actionID: actionID
-                    )
-                )
-            )
+            .appendEdge(.stateInput(.init(order: makeOrder(), stateID: inputStateID, actionID: actionID)))
         )
 
-        let resultStateID = appendStateNode(
-            capturedAt: appliedAt,
-            state: stateAfter,
-            operations: &operations
-        )
+        let resultStateID = appendStateNode(capturedAt: appliedAt, state: stateAfter, operations: &operations)
         operations.append(
-            .appendEdge(
-                .stateResult(
-                    .init(
-                        order: makeOrder(),
-                        actionID: actionID,
-                        stateID: resultStateID
-                    )
-                )
-            )
+            .appendEdge(.stateResult(.init(order: makeOrder(), actionID: actionID, stateID: resultStateID)))
         )
         enqueue(operations)
     }
@@ -794,11 +754,7 @@ final class SessionGraphRecorder {
     ) -> SessionGraph.EffectID {
         var operations: [SessionGraphRecorderOperation] = []
         if let cancellationKey, let previousEffectID = latestEffectByKey[cancellationKey] {
-            completeEffect(
-                previousEffectID,
-                cancelled: true,
-                operations: &operations
-            )
+            completeEffect(previousEffectID, cancelled: true, operations: &operations)
         }
 
         let effectID = makeEffectID()
@@ -821,15 +777,7 @@ final class SessionGraphRecorder {
 
         if let startedByActionID {
             operations.append(
-                .appendEdge(
-                .startedEffect(
-                    .init(
-                        order: makeOrder(),
-                        actionID: startedByActionID,
-                        effectID: effectID
-                    )
-                )
-            )
+                .appendEdge(.startedEffect(.init(order: makeOrder(), actionID: startedByActionID, effectID: effectID)))
             )
         }
 
@@ -864,11 +812,7 @@ final class SessionGraphRecorder {
             operations.append(
                 .appendEdge(
                 .nested(
-                    .init(
-                        order: makeOrder(),
-                        parentNodeID: parentActionID.rawValue,
-                        childNodeID: batchID.rawValue
-                    )
+                    .init(order: makeOrder(), parentNodeID: parentActionID.rawValue, childNodeID: batchID.rawValue)
                 )
             )
             )
@@ -895,11 +839,7 @@ final class SessionGraphRecorder {
 
     func completeEffect(_ effectID: SessionGraph.EffectID, cancelled: Bool) {
         var operations: [SessionGraphRecorderOperation] = []
-        completeEffect(
-            effectID,
-            cancelled: cancelled,
-            operations: &operations
-        )
+        completeEffect(effectID, cancelled: cancelled, operations: &operations)
         enqueue(operations)
     }
 
@@ -930,11 +870,7 @@ final class SessionGraphRecorder {
             .map(\.id)
         var operations: [SessionGraphRecorderOperation] = []
         for effectID in activeEffectIDs {
-            completeEffect(
-                effectID,
-                cancelled: true,
-                operations: &operations
-            )
+            completeEffect(effectID, cancelled: true, operations: &operations)
         }
         enqueue(operations)
     }
@@ -1012,11 +948,7 @@ final class SessionGraphRecorder {
             .sorted()
             .filter { beforeValues[$0] != afterValues[$0] }
         return changedProperties.map { property in
-            .init(
-                property: property,
-                beforeValue: beforeValues[property],
-                afterValue: afterValues[property]
-            )
+            .init(property: property, beforeValue: beforeValues[property], afterValue: afterValues[property])
         }
     }
 
@@ -1036,11 +968,7 @@ final class SessionGraphRecorder {
         operations: inout [SessionGraphRecorderOperation]
     ) {
         guard latestStateNodeID == nil else { return }
-        _ = appendStateNode(
-            capturedAt: capturedAt,
-            state: state,
-            operations: &operations
-        )
+        _ = appendStateNode(capturedAt: capturedAt, state: state, operations: &operations)
     }
 
     @discardableResult
@@ -1050,12 +978,7 @@ final class SessionGraphRecorder {
         operations: inout [SessionGraphRecorderOperation]
     ) -> SessionGraph.StateID {
         let stateID = makeStateID()
-        let node = SessionGraph.StateNode(
-            id: stateID,
-            order: makeOrder(),
-            capturedAt: capturedAt,
-            state: state
-        )
+        let node = SessionGraph.StateNode(id: stateID, order: makeOrder(), capturedAt: capturedAt, state: state)
         operations.append(.upsertNode(.state(node)))
         latestStateNodeID = stateID
         return stateID
@@ -1089,10 +1012,7 @@ private actor SessionGraphRecorderActor {
 
             case .upsertNode(let node):
                 if let liveClient, let liveClientMetadata {
-                    await liveClient.record(
-                        .upsertNode(node),
-                        metadata: liveClientMetadata
-                    )
+                    await liveClient.record(.upsertNode(node), metadata: liveClientMetadata)
                 }
                 if let liveHandler {
                     liveHandler.record(.upsertNode(node))
@@ -1100,10 +1020,7 @@ private actor SessionGraphRecorderActor {
 
             case .appendEdge(let edge):
                 if let liveClient, let liveClientMetadata {
-                    await liveClient.record(
-                        .appendEdge(edge),
-                        metadata: liveClientMetadata
-                    )
+                    await liveClient.record(.appendEdge(edge), metadata: liveClientMetadata)
                 }
                 if let liveHandler {
                     liveHandler.record(.appendEdge(edge))

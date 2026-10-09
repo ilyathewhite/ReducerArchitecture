@@ -8,14 +8,14 @@ import ReducerArchitecture
 
 enum IntPicker: StoreNamespace {
     typealias PublishedValue = Int
-    
+
     typealias StoreEnvironment = Never
     enum MutatingAction {
         case updateValue(Int)
     }
-    
+
     typealias EffectAction = Never
-    
+
     struct StoreState {
         var value: Int?
     }

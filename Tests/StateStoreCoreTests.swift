@@ -129,11 +129,10 @@ extension StateStoreTests.StateStoreCoreTests {
         let cancellable = store.values(on: \.value).sink(
             receiveCompletion: { _ in
                 didComplete = true
-            },
-            receiveValue: { value in
-                received.append(value)
             }
-        )
+        ) { value in
+            received.append(value)
+        }
 
         // Trigger one mutation then cancel.
         store.send(.mutating(.set(1)))
@@ -161,11 +160,10 @@ extension StateStoreTests.StateStoreCoreTests {
         let cancellable = store.values(on: \.value).sink(
             receiveCompletion: { _ in
                 didComplete = true
-            },
-            receiveValue: { value in
-                received.append(value)
             }
-        )
+        ) { value in
+            received.append(value)
+        }
 
         // Expect immediate completion with no values.
         #expect(received.isEmpty)
@@ -283,9 +281,7 @@ extension StateStoreTests.StateStoreCoreTests {
         await probe.waitUntilStarted()
 
         // Replace running sequence with latest effect under the same key.
-        let second = store.addEffect(.asyncActionSequenceLatest(key: "load") { send in
-            send(.mutating(.set(3)))
-        })
+        let second = store.addEffect(.asyncActionSequenceLatest(key: "load") { send in send(.mutating(.set(3))) })
 
         await first?.value
         await second?.value
@@ -328,8 +324,7 @@ extension StateStoreTests.StateStoreCoreTests {
         #expect(didFinish)
         #expect(store.state.value == 0)
         #expect(!store.isCancelled)
-        guard case .terminated = continuation.yield(1)
-        else {
+        guard case .terminated = continuation.yield(1) else {
             Issue.record("Cancelling the effect handle must end its source subscription")
             return
         }

@@ -31,7 +31,8 @@ private enum NestedTaskGapNsp: StoreNamespace {
 extension NestedTaskGapNsp {
     @MainActor
     static func store(
-        publisher: AnyPublisher<Store.Action, Never> = Empty<Store.Action, Never>(completeImmediately: false).eraseToAnyPublisher()
+        publisher: AnyPublisher<Store.Action, Never> = Empty<Store.Action, Never>(completeImmediately: false)
+            .eraseToAnyPublisher()
     ) -> Store {
         .init(.init(), env: .init(publisher: publisher))
     }
@@ -340,12 +341,7 @@ extension StateStoreTests.StateStoreCoverageGapTests {
         let store = NestedTaskGapNsp.store()
 
         // Trigger grouped nested effects.
-        let task = store.addEffect(
-            .actions([
-                .effect(.spawnAsync(1)),
-                .effect(.spawnAsync(2))
-            ])
-        )
+        let task = store.addEffect(.actions([.effect(.spawnAsync(1)), .effect(.spawnAsync(2))]))
         await task?.value
 
         // Expect all nested values.

@@ -8,14 +8,14 @@ import ReducerArchitecture
 
 enum StringPicker: StoreNamespace {
     typealias PublishedValue = String
-    
+
     typealias StoreEnvironment = Never
     enum MutatingAction {
         case updateValue(String)
     }
-    
+
     typealias EffectAction = Never
-    
+
     struct StoreState {
         let title: String
         var value: String

@@ -31,7 +31,7 @@ extension Done: StoreUINamespace {
 
 struct Done_Previews: PreviewProvider {
     static let store = Done.store(value: "abc")
-    
+
     static var previews: some View {
         store.contentView
     }

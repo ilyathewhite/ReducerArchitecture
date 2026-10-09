@@ -39,7 +39,11 @@ public protocol StoreNamespace {
     static func reduce(_ state: inout StoreState, _ action: MutatingAction) -> StateStore<Self>.SyncEffect
 
     @MainActor
-    static func runEffect(_ env: StoreEnvironment, _ state: StoreState, _ action: EffectAction) -> StateStore<Self>.Effect
+    static func runEffect(
+        _ env: StoreEnvironment,
+        _ state: StoreState,
+        _ action: EffectAction
+    ) -> StateStore<Self>.Effect
 }
 
 extension StoreNamespace {
@@ -50,7 +54,11 @@ extension StoreNamespace {
 extension StoreNamespace
 where EffectAction == Never {
     @MainActor
-    public static func runEffect(_ env: StoreEnvironment, _ state: StoreState, _ action: EffectAction) -> StateStore<Self>.Effect {
+    public static func runEffect(
+        _ env: StoreEnvironment,
+        _ state: StoreState,
+        _ action: EffectAction
+    ) -> StateStore<Self>.Effect {
         fatalError("runEffect should never be called when EffectAction == Never")
     }
 }
@@ -91,20 +99,20 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
     public typealias EffectAction = Nsp.EffectAction
     public typealias Environment = Nsp.StoreEnvironment
     public typealias State = Nsp.StoreState
-    
-    
+
+
     public enum Action {
         case mutating(MutatingAction, animated: Bool = false, Animation? = nil)
         case effect(EffectAction)
         case publish(PublishedValue)
         case cancel
         case none
-        
+
         // Disambiguate from Optional.none
         public static var noAction: Action {
             .none
         }
-        
+
         var isPublish: Bool {
             switch self {
             case .publish:
@@ -114,11 +122,11 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
             }
         }
     }
-    
+
     public enum StoreAction {
         case user(Action)
         case code(Action)
-        
+
         var action: Action {
             switch self {
             case .user(let action):
@@ -127,7 +135,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
                 return action
             }
         }
-        
+
         var isFromUser: Bool {
             switch self {
             case .user:
@@ -137,13 +145,13 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
             }
         }
     }
-    
+
     public enum SyncEffect {
         case action(Action)
         case actions([Action])
         case none // cannot use Effect? in reducer callbacks because it breaks the compiler
     }
-    
+
     public enum Effect {
         /// Swift doesn't allow default arguments in closures.
         /// This type provides a workaround, making it possible to call the wrapped callback
@@ -192,7 +200,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
             }
         }
     }
-    
+
     nonisolated public let id = UUID()
     nonisolated(unsafe) public var name: String
     var nestedLevel = 0
@@ -291,13 +299,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
                 guard !store.isCancelled else { return }
                 let (action, anim) = mapToAction(element)
                 let (file, line) = callSite?(element) ?? (nil, nil)
-                if let task = store.send(
-                    .code(action),
-                    anim,
-                    trace: trace,
-                    file: file,
-                    line: line
-                ) {
+                if let task = store.send(.code(action), anim, trace: trace, file: file, line: line) {
                     group.addTask {
                         await task.value
                     }
@@ -333,12 +335,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
         trace: SessionTraceSendContext = .system
     ) -> Task<Void, Never> {
         taskManager.addTask(cancellingPreviousWithKey: key) {
-            await runAsyncAction(
-                asyncAction,
-                animation: animation,
-                storeProvider: storeProvider,
-                trace: trace
-            )
+            await runAsyncAction(asyncAction, animation: animation, storeProvider: storeProvider, trace: trace)
         }
     }
 
@@ -398,13 +395,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
 
     @discardableResult
     public func addEffect(_ effect: Effect) -> Task<Void, Never>? {
-        addEffect(
-            effect,
-            trace: .init(
-                startedByActionID: nil,
-                inheritedAnimationGroupID: nil
-            )
-        )
+        addEffect(effect, trace: .init(startedByActionID: nil, inheritedAnimationGroupID: nil))
     }
 
     @discardableResult
@@ -521,11 +512,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
                         guard !Task.isCancelled else { return }
                         guard let self else { return }
                         guard !self.isCancelled else { return }
-                        if let task = self.send(
-                            .code(action),
-                            anim,
-                            trace: traceParameters
-                        ) {
+                        if let task = self.send(.code(action), anim, trace: traceParameters) {
                             group.addTask {
                                 await task.value
                             }
@@ -584,11 +571,10 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
                 let cancellable = publisher.receive(on: DispatchQueue.main).sink(
                     receiveCompletion: { _ in
                         source.finish()
-                    },
-                    receiveValue: { action in
-                        source.send(action)
                     }
-                )
+                ) { action in
+                    source.send(action)
+                }
                 let cancelSubscription: @MainActor @Sendable () -> Void = { cancellable.cancel() }
 
                 await withTaskCancellationHandler(
@@ -617,14 +603,13 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
     }
 
     @discardableResult
-    public func send(_ action: Action, _ anim: Animation? = nil, file: String = #fileID, line: Int = #line) -> Task<Void, Never>? {
-        send(
-            .user(action),
-            anim,
-            trace: .user,
-            file: file,
-            line: line
-        )
+    public func send(
+        _ action: Action,
+        _ anim: Animation? = nil,
+        file: String = #fileID,
+        line: Int = #line
+    ) -> Task<Void, Never>? {
+        send(.user(action), anim, trace: .user, file: file, line: line)
     }
 
     private func send(
@@ -846,13 +831,13 @@ public extension StateStore {
         if isCancelled {
             return Empty().eraseToAnyPublisher()
         }
-        
+
         return $state
             .map(keyPath)
             .prefix(untilOutputFrom: $isCancelled.filter { $0 })
             .eraseToAnyPublisher()
     }
-    
+
     /// Current state followed by every mutation, buffered separately for each main-actor iterator.
     func asyncValues<Value>(on keyPath: KeyPath<State, Value>) -> MainActorSequence<Value> {
         stateValues.values.map { $0[keyPath: keyPath] }
@@ -870,7 +855,7 @@ public extension StateStore {
                 .dropFirst()
                 .eraseToAnyPublisher()
         }
-    
+
     func updates<Value: Equatable>(on keyPath: KeyPath<State, Value>) -> AnyPublisher<Value, Never> {
         updates(on: keyPath, compare: { $0 == $1 })
     }
@@ -890,7 +875,7 @@ public extension StateStore {
     func updates<Value: Equatable>(on keyPath: KeyPath<State, Value>) -> MainActorSequence<Value> {
         updates(on: keyPath, compare: { $0 == $1 })
     }
-    
+
     func distinctValues<Value>(
         on keyPath: KeyPath<State, Value>,
         compare: @escaping (Value, Value) -> Bool) -> AnyPublisher<Value, Never> {
@@ -898,7 +883,7 @@ public extension StateStore {
                 .removeDuplicates(by: compare)
                 .eraseToAnyPublisher()
         }
-    
+
     func distinctValues<Value: Equatable>(on keyPath: KeyPath<State, Value>) -> AnyPublisher<Value, Never> {
         distinctValues(on: keyPath, compare: { $0 == $1 })
     }
@@ -959,7 +944,7 @@ public extension StateStore {
             }
         })
     }
-    
+
     @discardableResult
     func bind<OtherNsp: StoreNamespace, OtherValue: Equatable>(
         to otherStore: OtherNsp.Store,
@@ -968,7 +953,7 @@ public extension StateStore {
     ) -> Task<Void, Never>? {
         bind(to: otherStore, on: keyPath, with: action, compare: { $0 == $1 })
     }
-    
+
     @discardableResult
     func bindPublishedValue<OtherNsp: StoreNamespace>(
         of otherStore: OtherNsp.Store,

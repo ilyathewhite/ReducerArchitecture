@@ -14,10 +14,7 @@ private enum LiveTraceSocketProbeResult {
 }
 
 private struct LiveTraceSocketProbe {
-    private static let queue = DispatchQueue(
-        label: "ReducerArchitecture.LiveTraceSocketProbe",
-        qos: .utility
-    )
+    private static let queue = DispatchQueue(label: "ReducerArchitecture.LiveTraceSocketProbe", qos: .utility)
 
     static func failureMessage(
         host: String,
@@ -26,13 +23,7 @@ private struct LiveTraceSocketProbe {
     ) async -> String? {
         let result = await withCheckedContinuation { continuation in
             queue.async {
-                continuation.resume(
-                    returning: performProbe(
-                        host: host,
-                        port: port,
-                        timeout: timeout
-                    )
-                )
+                continuation.resume(returning: performProbe(host: host, port: port, timeout: timeout))
             }
         }
 
@@ -78,10 +69,7 @@ private struct LiveTraceSocketProbe {
         var firstFailureMessage: String?
 
         while let current = currentAddress {
-            let result = connect(
-                using: current.pointee,
-                timeout: timeout
-            )
+            let result = connect(using: current.pointee, timeout: timeout)
             switch result {
             case .reachable:
                 return .reachable
@@ -106,11 +94,7 @@ private struct LiveTraceSocketProbe {
         using addressInfo: addrinfo,
         timeout: TimeInterval
     ) -> LiveTraceSocketProbeResult {
-        let socketDescriptor = socket(
-            addressInfo.ai_family,
-            addressInfo.ai_socktype,
-            addressInfo.ai_protocol
-        )
+        let socketDescriptor = socket(addressInfo.ai_family, addressInfo.ai_socktype, addressInfo.ai_protocol)
         guard socketDescriptor >= 0 else {
             return .failed(socketErrorDescription(errno))
         }
@@ -124,11 +108,7 @@ private struct LiveTraceSocketProbe {
             return .failed(socketErrorDescription(errno))
         }
 
-        let connectResult = Darwin.connect(
-            socketDescriptor,
-            addressInfo.ai_addr,
-            addressInfo.ai_addrlen
-        )
+        let connectResult = Darwin.connect(socketDescriptor, addressInfo.ai_addr, addressInfo.ai_addrlen)
         if connectResult == 0 {
             return .reachable
         }
@@ -140,11 +120,7 @@ private struct LiveTraceSocketProbe {
                 : .failed(socketErrorDescription(connectError))
         }
 
-        var pollDescriptor = pollfd(
-            fd: socketDescriptor,
-            events: Int16(POLLOUT),
-            revents: 0
-        )
+        var pollDescriptor = pollfd(fd: socketDescriptor, events: Int16(POLLOUT), revents: 0)
         let timeoutMilliseconds = Int32(max(1, Int((max(0.25, timeout)) * 1000)))
         let pollResult = withUnsafeMutablePointer(to: &pollDescriptor) {
             Darwin.poll($0, 1, timeoutMilliseconds)
@@ -160,13 +136,7 @@ private struct LiveTraceSocketProbe {
         var socketError: Int32 = 0
         var socketErrorLength = socklen_t(MemoryLayout<Int32>.size)
         let socketOptionResult = withUnsafeMutablePointer(to: &socketError) {
-            getsockopt(
-                socketDescriptor,
-                SOL_SOCKET,
-                SO_ERROR,
-                $0,
-                &socketErrorLength
-            )
+            getsockopt(socketDescriptor, SOL_SOCKET, SO_ERROR, $0, &socketErrorLength)
         }
 
         guard socketOptionResult == 0 else {
@@ -220,12 +190,9 @@ actor LiveTraceClient {
         sessionID: String,
         config: LiveTraceConfig,
         logger: Logger,
-        connectivityProbe: @escaping @Sendable (String, UInt16, TimeInterval) async -> String? = { host, port, timeout in
-            await LiveTraceSocketProbe.failureMessage(
-                host: host,
-                port: port,
-                timeout: timeout
-            )
+        connectivityProbe: @escaping @Sendable (String, UInt16, TimeInterval) async -> String? = {
+            host, port, timeout in
+            await LiveTraceSocketProbe.failureMessage(host: host, port: port, timeout: timeout)
         },
         diagnosticSink: (@Sendable (String) -> Void)? = nil
     ) {
@@ -234,9 +201,7 @@ actor LiveTraceClient {
         self.logger = logger
         self.connectivityProbe = connectivityProbe
         self.diagnosticSink = diagnosticSink
-        self.queue = DispatchQueue(
-            label: "ReducerArchitecture.LiveTraceClient.\(sessionID)"
-        )
+        self.queue = DispatchQueue(label: "ReducerArchitecture.LiveTraceClient.\(sessionID)")
     }
 
     func updateStoreMetadata(_ metadata: LiveTraceStoreMetadata) {
@@ -276,9 +241,7 @@ actor LiveTraceClient {
         guard connection == nil else { return }
         guard connectTask == nil else { return }
         guard let nwPort = NWEndpoint.Port(rawValue: config.port) else {
-            stopAfterConnectivityFailure(
-                "Live trace is misconfigured: invalid port \(config.port)."
-            )
+            stopAfterConnectivityFailure("Live trace is misconfigured: invalid port \(config.port).")
             return
         }
 
@@ -290,11 +253,7 @@ actor LiveTraceClient {
     private func performConnectionAttempt(port: NWEndpoint.Port) async {
         defer { connectTask = nil }
 
-        let failureMessage = await connectivityProbe(
-            config.host,
-            config.port,
-            connectionProbeTimeout
-        )
+        let failureMessage = await connectivityProbe(config.host, config.port, connectionProbeTimeout)
 
         guard shouldKeepRunning else { return }
         guard connection == nil else { return }
@@ -304,11 +263,7 @@ actor LiveTraceClient {
             return
         }
 
-        let connection = NWConnection(
-            host: .init(config.host),
-            port: port,
-            using: .tcp
-        )
+        let connection = NWConnection(host: .init(config.host), port: port, using: .tcp)
         connection.stateUpdateHandler = { [weak self] state in
             Task {
                 await self?.handle(state: state)
@@ -370,13 +325,7 @@ actor LiveTraceClient {
         _ patch: LiveTracePatch,
         storeInstanceID: String
     ) {
-        pendingPatches.append(
-            .patch(
-                sessionID: sessionID,
-                storeInstanceID: storeInstanceID,
-                patch: patch
-            )
-        )
+        pendingPatches.append(.patch(sessionID: sessionID, storeInstanceID: storeInstanceID, patch: patch))
         guard pendingPatches.count > config.patchBufferCapacity else { return }
 
         pendingPatches.removeFirst(pendingPatches.count - config.patchBufferCapacity)
@@ -399,10 +348,7 @@ actor LiveTraceClient {
             sendingHelloStoreID = storeInstanceID
             send(.hello(metadata)) { [weak self] didSendHello in
                 Task {
-                    await self?.finishSendingHello(
-                        storeInstanceID: storeInstanceID,
-                        didSendHello: didSendHello
-                    )
+                    await self?.finishSendingHello(storeInstanceID: storeInstanceID, didSendHello: didSendHello)
                 }
             }
             return

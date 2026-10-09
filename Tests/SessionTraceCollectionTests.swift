@@ -43,10 +43,7 @@ extension SessionTraceTests.SessionTraceCollectionTests {
 
     @Test
     func initSupportsLegacyCompressedCollectionFormat() throws {
-        let collection = SessionTraceCollection(
-            title: "legacy-session-trace",
-            sessionGraph: makeSessionGraph()
-        )
+        let collection = SessionTraceCollection(title: "legacy-session-trace", sessionGraph: makeSessionGraph())
         let rawData = try JSONEncoder().encode(collection)
         let compressedData = try (rawData as NSData).compressed(using: .lzma) as Data
 
@@ -57,10 +54,7 @@ extension SessionTraceTests.SessionTraceCollectionTests {
 
     @Test
     func initFileDataSupportsRawJSONCollectionFormat() throws {
-        let collection = SessionTraceCollection(
-            title: "raw-json-session-trace",
-            sessionGraph: makeSessionGraph()
-        )
+        let collection = SessionTraceCollection(title: "raw-json-session-trace", sessionGraph: makeSessionGraph())
         let fileData = try JSONEncoder().encode(collection)
 
         let loaded = try SessionTraceCollection(fileData: fileData)
@@ -70,10 +64,7 @@ extension SessionTraceTests.SessionTraceCollectionTests {
 
     @Test
     func initFileDataSupportsCompressedGraphStorageFormat() throws {
-        let collection = SessionTraceCollection(
-            title: "compressed-session-trace",
-            sessionGraph: makeSessionGraph()
-        )
+        let collection = SessionTraceCollection(title: "compressed-session-trace", sessionGraph: makeSessionGraph())
         let fileData = try saveAndReadBackCompressedDataForTest(collection)
 
         let loaded = try SessionTraceCollection(fileData: fileData)
@@ -170,10 +161,7 @@ extension SessionTraceTests.SessionTraceCollectionTests {
             sessionGraph: makeSessionGraph(storeInstanceID: "timer.s2")
         )
         let startedAt = Date(timeIntervalSince1970: 1_700_000_000)
-        var accumulator = LiveTraceSessionAccumulator(
-            title: "Live Trace",
-            sessionID: "session-a"
-        )
+        var accumulator = LiveTraceSessionAccumulator(title: "Live Trace", sessionID: "session-a")
 
         accumulator.apply(
             .hello(
@@ -189,11 +177,7 @@ extension SessionTraceTests.SessionTraceCollectionTests {
             )
         )
         accumulator.apply(
-            .snapshot(
-                sessionID: "session-a",
-                storeInstanceID: "counter.s1",
-                traceCollection: firstCollection
-            )
+            .snapshot(sessionID: "session-a", storeInstanceID: "counter.s1", traceCollection: firstCollection)
         )
         accumulator.apply(
             .hello(
@@ -211,11 +195,7 @@ extension SessionTraceTests.SessionTraceCollectionTests {
             )
         )
         accumulator.apply(
-            .snapshot(
-                sessionID: "session-a",
-                storeInstanceID: "timer.s2",
-                traceCollection: secondCollection
-            )
+            .snapshot(sessionID: "session-a", storeInstanceID: "timer.s2", traceCollection: secondCollection)
         )
         let secondEndedAt = startedAt.addingTimeInterval(10)
         accumulator.apply(
@@ -250,10 +230,7 @@ extension SessionTraceTests.SessionTraceCollectionTests {
 
     @Test
     func liveSessionAccumulatorAssignsNumberedNamesToDefaultStoreTypes() {
-        var accumulator = LiveTraceSessionAccumulator(
-            title: "Live Trace",
-            sessionID: "session-a"
-        )
+        var accumulator = LiveTraceSessionAccumulator(title: "Live Trace", sessionID: "session-a")
         let startedAt = Date(timeIntervalSince1970: 1_700_000_000)
 
         accumulator.apply(
@@ -341,9 +318,7 @@ extension SessionTraceTests.SessionTraceCollectionTests {
             storeInstanceID: .init(rawValue: storeInstanceID),
             nodes: [.action(actionNode), .mutation(mutationNode)],
             edges: [
-                .applied(
-                    .init(order: 3, actionID: actionID, mutationID: mutationID)
-                )
+                .applied(.init(order: 3, actionID: actionID, mutationID: mutationID))
             ]
         )
     }

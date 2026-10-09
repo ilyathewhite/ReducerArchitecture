@@ -92,11 +92,7 @@ private final class SharedTraceSessionManager {
         }
 
         let previousClient = sharedNetworkClient
-        let nextClient = LiveTraceClient(
-            sessionID: sessionID(),
-            config: config,
-            logger: logger
-        )
+        let nextClient = LiveTraceClient(sessionID: sessionID(), config: config, logger: logger)
         sharedNetworkClient = nextClient
         sharedNetworkHost = config.host
         sharedNetworkPort = config.port
@@ -152,13 +148,7 @@ struct LiveTraceHandler: Sendable {
     }
 
     func record(_ patch: LiveTracePatch) {
-        handler(
-            .patch(
-                sessionID: metadata.sessionID,
-                storeInstanceID: metadata.storeInstanceID,
-                patch: patch
-            )
-        )
+        handler(.patch(sessionID: metadata.sessionID, storeInstanceID: metadata.storeInstanceID, patch: patch))
     }
 }
 
@@ -336,12 +326,7 @@ extension StateStore {
         }
 
         static var disabled: Self {
-            .init(
-                recorder: nil,
-                actionID: nil,
-                animationGroupID: nil,
-                stateBefore: nil
-            )
+            .init(recorder: nil, actionID: nil, animationGroupID: nil, stateBefore: nil)
         }
     }
 
@@ -467,9 +452,7 @@ extension StateStore {
             return existingName
         }
 
-        let generatedName = SharedTraceSessionManager.shared.nextAutoStoreName(
-            for: Self.storeDefaultKey
-        )
+        let generatedName = SharedTraceSessionManager.shared.nextAutoStoreName(for: Self.storeDefaultKey)
         name = generatedName
         return generatedName
     }
@@ -511,10 +494,7 @@ extension StateStore {
 
         if logConfig.liveTraceEnabled != nil, let envelopeHandler = liveTraceConfig.envelopeHandler {
             if liveTraceHandler == nil {
-                liveTraceHandler = LiveTraceHandler(
-                    metadata: metadata,
-                    handler: envelopeHandler
-                )
+                liveTraceHandler = LiveTraceHandler(metadata: metadata, handler: envelopeHandler)
             }
             else if previousMetadata != metadata {
                 liveTraceHandler?.sendStoreMetadata(metadata)
@@ -529,7 +509,8 @@ extension StateStore {
 
     func clearLiveTraceOutputsIfNeeded() {
         guard liveTraceHandler != nil ||
-                liveTraceMetadata != nil else {
+                liveTraceMetadata != nil
+        else {
             return
         }
 
@@ -730,11 +711,7 @@ extension StateStore {
         containingBatchID: SessionGraph.BatchID?
     ) -> SessionTraceSendContext {
         let source: SessionGraph.ActionNode.Source = effectID.map { .effect(effectID: $0) } ?? .user
-        return .init(
-            source: source,
-            animationGroupID: animationGroupID,
-            containingBatchID: containingBatchID
-        )
+        return .init(source: source, animationGroupID: animationGroupID, containingBatchID: containingBatchID)
     }
 
     /// Builds tracing context for an action emitted synchronously by another action.
@@ -744,11 +721,7 @@ extension StateStore {
         containingBatchID: SessionGraph.BatchID?
     ) -> SessionTraceSendContext {
         let source: SessionGraph.ActionNode.Source = actionID.map { .action(actionID: $0) } ?? .user
-        return .init(
-            source: source,
-            animationGroupID: animationGroupID,
-            containingBatchID: containingBatchID
-        )
+        return .init(source: source, animationGroupID: animationGroupID, containingBatchID: containingBatchID)
     }
 
     func configureLiveTraceForAddedChildIfNeeded<VM: BasicViewModel>(
@@ -905,7 +878,8 @@ extension StateStore {
         outputEffect: Effect?
     ) {
         guard let recorder = trace.recorder,
-              let actionID = trace.actionID else { return }
+              let actionID = trace.actionID
+        else { return }
         recorder.endAction(
             actionID,
             completedAt: .now,
@@ -918,7 +892,8 @@ extension StateStore {
     func recordSessionTraceMutationIfNeeded(_ trace: SessionTraceActionScope) {
         guard let recorder = trace.recorder,
               let actionID = trace.actionID,
-              let stateBefore = trace.stateBefore else { return }
+              let stateBefore = trace.stateBefore
+        else { return }
 
         let stateAfter = propertyCodeStrings(state)
         _ = recorder.recordMutation(

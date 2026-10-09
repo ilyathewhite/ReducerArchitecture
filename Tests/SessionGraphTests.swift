@@ -199,8 +199,8 @@ extension SessionTraceTests.SessionGraphTests {
                 }
                 .map(\.nodeID)
                 == fanOutActions
-                .sorted(by: { $0.order < $1.order })
-                .map { $0.id.rawValue }
+                    .sorted(by: { $0.order < $1.order })
+                    .map { $0.id.rawValue }
         )
         #expect(mutationNodes.filter {
             $0.propertyDiff.contains(where: { $0.property == "values" })
@@ -270,9 +270,7 @@ extension SessionTraceTests.SessionGraphTests {
             })
         )
         #expect(
-            emittedEdges.contains(where: {
-                $0.effectID == batchEffect.id && $0.nodeID == batchNode.id.rawValue
-            })
+            emittedEdges.contains(where: { $0.effectID == batchEffect.id && $0.nodeID == batchNode.id.rawValue })
         )
         #expect(containsEdges.filter { $0.batchID == batchNode.id }.count == 2)
     }

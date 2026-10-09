@@ -5,21 +5,21 @@ import Foundation
 
 /*
 // Reducer
- 
+
 import ReducerArchitecture
 
 enum <#StoreNsp#>: StoreNamespace {
     typealias PublishedValue = <#Value#>
-    
+
     struct StoreEnvironment {
     }
-    
+
     enum MutatingAction {
     }
-    
+
     enum EffectAction {
     }
-    
+
     struct StoreState {
     }
 }
@@ -47,16 +47,16 @@ extension <#StoreNsp#>: StoreUINamespace {
     struct ContentView: StoreContentView {
         typealias Nsp = <#StoreNsp#>
         @ObservedObject var store: Store
-        
+
         var body: some View {
             Text("hello")
         }
     }
 }
- 
+
 struct <#Nsp#>_Previews: PreviewProvider {
     static let store = <#Nsp#>.store()
- 
+
     static var previews: some View {
         store.contentView
     }

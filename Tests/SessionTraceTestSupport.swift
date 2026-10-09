@@ -67,10 +67,7 @@ final class LiveTraceEnvelopeCollector: @unchecked Sendable {
 
         var accumulator = accumulators[envelope.sessionID] ?? {
             sessionOrder.append(envelope.sessionID)
-            return .init(
-                title: "Live Trace",
-                sessionID: envelope.sessionID
-            )
+            return .init(title: "Live Trace", sessionID: envelope.sessionID)
         }()
         accumulator.apply(envelope)
         accumulators[envelope.sessionID] = accumulator
@@ -139,7 +136,8 @@ final class LiveTraceEnvelopeCollector: @unchecked Sendable {
         defer { lock.unlock() }
 
         guard let sessionID = sessionOrder.first,
-              let accumulator = accumulators[sessionID] else {
+              let accumulator = accumulators[sessionID]
+        else {
             return nil
         }
         return accumulator.session

@@ -38,7 +38,8 @@ private enum EffectHarnessNsp: StoreNamespace {
 extension EffectHarnessNsp {
     @MainActor
     static func store(
-        publisher: AnyPublisher<Store.Action, Never> = Empty<Store.Action, Never>(completeImmediately: false).eraseToAnyPublisher()
+        publisher: AnyPublisher<Store.Action, Never> = Empty<Store.Action, Never>(completeImmediately: false)
+            .eraseToAnyPublisher()
     ) -> Store {
         .init(.init(), env: .init(publisher: publisher))
     }

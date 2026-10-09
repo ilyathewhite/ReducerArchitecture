@@ -80,10 +80,7 @@ public struct SessionTraceCollection: Codable, Equatable, Sendable {
     }
 
     public init(compressedData: Data) throws {
-        if let storedGraph = try? GraphStorageCodec.decodeCompressed(
-            StoredGraph.self,
-            from: compressedData
-        ) {
+        if let storedGraph = try? GraphStorageCodec.decodeCompressed(StoredGraph.self, from: compressedData) {
             self = try .init(storedGraph: storedGraph)
             return
         }
@@ -125,11 +122,7 @@ public struct SessionTraceCollection: Codable, Equatable, Sendable {
 
         let logFolderURL = rootFolderURL.appendingPathComponent("ReducerLogs")
         if !fileManager.fileExists(atPath: logFolderURL.relativePath) {
-            try fileManager.createDirectory(
-                at: logFolderURL,
-                withIntermediateDirectories: false,
-                attributes: nil
-            )
+            try fileManager.createDirectory(at: logFolderURL, withIntermediateDirectories: false, attributes: nil)
         }
 
         let logURL = logFolderURL
@@ -149,18 +142,12 @@ public struct SessionTraceCollection: Codable, Equatable, Sendable {
 
     private init(storedGraph: StoredGraph) throws {
         title = try storedGraph.requiredSingleMetadataValue(key: Self.titleMetadataKey)
-        let storeInstanceID = try storedGraph.requiredSingleMetadataValue(
-            key: Self.storeInstanceIDMetadataKey
-        )
+        let storeInstanceID = try storedGraph.requiredSingleMetadataValue(key: Self.storeInstanceIDMetadataKey)
 
         let nodes = try storedGraph.nodes.map(Self.sessionGraphNode(from:))
         let edges = try storedGraph.edges.map(Self.sessionGraphEdge(from:))
 
-        sessionGraph = .init(
-            storeInstanceID: .init(rawValue: storeInstanceID),
-            nodes: nodes,
-            edges: edges
-        )
+        sessionGraph = .init(storeInstanceID: .init(rawValue: storeInstanceID), nodes: nodes, edges: edges)
     }
 
     private init(legacyStoredSession: LegacyStoredSession) throws {
@@ -175,10 +162,7 @@ public struct SessionTraceCollection: Codable, Equatable, Sendable {
             throw SessionTraceStorageError.duplicateLegacySessionGraphs(count: graphEntries.count)
         }
 
-        self.init(
-            title: legacyStoredSession.title,
-            sessionGraph: try graphEntry.decodePayload(as: SessionGraph.self)
-        )
+        self.init(title: legacyStoredSession.title, sessionGraph: try graphEntry.decodePayload(as: SessionGraph.self))
     }
 
     private func toStoredGraph() throws -> StoredGraph {
@@ -190,11 +174,7 @@ public struct SessionTraceCollection: Codable, Equatable, Sendable {
         let nodes = try sessionGraph.nodes.map(Self.storedNode(from:))
         let edges = try sessionGraph.edges.map(Self.storedEdge(from:))
 
-        return .init(
-            metadata: metadata,
-            nodes: nodes,
-            edges: edges
-        )
+        return .init(metadata: metadata, nodes: nodes, edges: edges)
     }
 
     private static func sessionGraphNode(
@@ -278,17 +258,11 @@ public struct SessionTraceCollection: Codable, Equatable, Sendable {
         case "applied":
             return .applied(try storedEdge.decodePayload(as: SessionGraph.AppliedEdge.self))
         case "startedEffect":
-            return .startedEffect(
-                try storedEdge.decodePayload(as: SessionGraph.StartedEffectEdge.self)
-            )
+            return .startedEffect(try storedEdge.decodePayload(as: SessionGraph.StartedEffectEdge.self))
         case "emittedAction":
-            return .emittedAction(
-                try storedEdge.decodePayload(as: SessionGraph.EmittedActionEdge.self)
-            )
+            return .emittedAction(try storedEdge.decodePayload(as: SessionGraph.EmittedActionEdge.self))
         case "producedAction":
-            return .producedAction(
-                try storedEdge.decodePayload(as: SessionGraph.ProducedActionEdge.self)
-            )
+            return .producedAction(try storedEdge.decodePayload(as: SessionGraph.ProducedActionEdge.self))
         case "contains":
             return .contains(try storedEdge.decodePayload(as: SessionGraph.ContainsEdge.self))
         case "nested":

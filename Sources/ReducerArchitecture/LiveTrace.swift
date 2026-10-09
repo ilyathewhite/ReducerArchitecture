@@ -303,12 +303,7 @@ public struct LiveTraceEnvelope: Codable, Equatable, Sendable {
         storeInstanceID: String,
         patch: LiveTracePatch
     ) -> Self {
-        .init(
-            sessionID: sessionID,
-            storeInstanceID: storeInstanceID,
-            kind: .patch,
-            patch: patch
-        )
+        .init(sessionID: sessionID, storeInstanceID: storeInstanceID, kind: .patch, patch: patch)
     }
 
 }
@@ -416,10 +411,7 @@ public struct LiveTraceSessionAccumulator: Sendable {
             title: String
         ) {
             self.metadata = nil
-            self.traceAccumulator = .init(
-                title: title,
-                storeInstanceID: storeInstanceID
-            )
+            self.traceAccumulator = .init(title: title, storeInstanceID: storeInstanceID)
             self.lastUpdatedAt = .now
         }
     }
@@ -462,10 +454,7 @@ public struct LiveTraceSessionAccumulator: Sendable {
         hostName = normalizedLiveTraceValue(hostName) ?? normalizedLiveTraceValue(metadata.hostName)
         processName = normalizedLiveTraceValue(processName) ?? normalizedLiveTraceValue(metadata.processName)
 
-        var store = storeAccumulator(
-            for: metadata.storeInstanceID,
-            fallbackTitle: metadata.storeName
-        )
+        var store = storeAccumulator(for: metadata.storeInstanceID, fallbackTitle: metadata.storeName)
         store.metadata = metadata
         store.traceAccumulator.apply(metadata: metadata)
         store.lastUpdatedAt = .now
@@ -483,10 +472,7 @@ public struct LiveTraceSessionAccumulator: Sendable {
             }
 
         case .snapshot:
-            var store = storeAccumulator(
-                for: envelope.storeInstanceID,
-                fallbackTitle: envelope.storeInstanceID
-            )
+            var store = storeAccumulator(for: envelope.storeInstanceID, fallbackTitle: envelope.storeInstanceID)
             if let traceCollection = envelope.traceCollection {
                 store.traceAccumulator.replace(with: traceCollection)
                 if let metadata = store.metadata {
@@ -498,10 +484,7 @@ public struct LiveTraceSessionAccumulator: Sendable {
             lastUpdatedAt = store.lastUpdatedAt
 
         case .patch:
-            var store = storeAccumulator(
-                for: envelope.storeInstanceID,
-                fallbackTitle: envelope.storeInstanceID
-            )
+            var store = storeAccumulator(for: envelope.storeInstanceID, fallbackTitle: envelope.storeInstanceID)
             if let patch = envelope.patch {
                 store.traceAccumulator.apply(patch)
             }
@@ -546,10 +529,7 @@ public struct LiveTraceSessionAccumulator: Sendable {
             return store
         }
         storeOrder.append(storeInstanceID)
-        return .init(
-            storeInstanceID: storeInstanceID,
-            title: fallbackTitle
-        )
+        return .init(storeInstanceID: storeInstanceID, title: fallbackTitle)
     }
 
     private mutating func resolvedMetadata(_ metadata: LiveTraceStoreMetadata) -> LiveTraceStoreMetadata {

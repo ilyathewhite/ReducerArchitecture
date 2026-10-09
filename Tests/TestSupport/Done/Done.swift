@@ -9,7 +9,7 @@ import ReducerArchitecture
 
 enum Done: StoreNamespace {
     typealias PublishedValue = Void
-    
+
     typealias StoreEnvironment = Never
     typealias MutatingAction = Void
     typealias EffectAction = Never

@@ -13,16 +13,16 @@ enum DelimiterPicker: StoreNamespace {
         case forwardSlash = "/"
         case dash = "-"
     }
-    
+
     typealias PublishedValue = Delimiter
-    
+
     typealias StoreEnvironment = Never
     enum MutatingAction {
         case updateValue(Delimiter)
     }
-    
+
     typealias EffectAction = Never
-    
+
     struct StoreState {
         var value: Delimiter?
     }

@@ -36,7 +36,7 @@ extension StringPicker: StoreUINamespace {
 @available(iOS 16.0, *)
 struct StringPicker_Previews: PreviewProvider {
     static let store = StringPicker.store()
-    
+
     static var previews: some View {
         NavigationStack {
             store.contentView

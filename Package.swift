@@ -8,14 +8,8 @@ let package = Package(
         .macOS(.v15), .iOS(.v18), .tvOS(.v18)
     ],
     products: [
-        .library(
-            name: "ReducerArchitecture",
-            targets: ["ReducerArchitecture"]
-        ),
-        .library(
-            name: "TestSupport",
-            targets: ["TestSupport"]
-        )
+        .library(name: "ReducerArchitecture", targets: ["ReducerArchitecture"]),
+        .library(name: "TestSupport", targets: ["TestSupport"])
     ],
     dependencies: [
         .package(url: "https://github.com/ilyathewhite/FoundationEx.git", exact: "1.1.0"),

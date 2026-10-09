@@ -24,7 +24,7 @@ extension DelimiterPicker: StoreUINamespace {
                     .border(Color.accentColor.opacity(opacity))
             }
         }
-        
+
         var body: some View {
             VStack(spacing: 50) {
                 HStack(spacing: 30) {
@@ -32,7 +32,7 @@ extension DelimiterPicker: StoreUINamespace {
                         button(value: $0)
                     }
                 }
-                
+
                 Button("Done!") {
                     if let value = store.state.value {
                         store.publish(value)
@@ -49,7 +49,7 @@ extension DelimiterPicker: StoreUINamespace {
 @available(iOS 16.0, *)
 struct DelimiterPicker_Previews: PreviewProvider {
     static let store = DelimiterPicker.store()
-    
+
     static var previews: some View {
         NavigationStack {
             store.contentView
