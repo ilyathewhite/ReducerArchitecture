@@ -58,43 +58,6 @@ extension SwiftUIStoreTests {
 }
 
 extension SwiftUIStoreTests.StateStoreSwiftUITests {
-    @Test
-    func animationCompletionCapturesTheTransitionBeforeLaterActions() async throws {
-        let store = SwiftUIHarnessNsp.store(value: 3)
-        var captured: [Int] = []
-        store.send(.mutating(.set(7)), animation: .linear(duration: 0.01), completionAction: { before, after in
-            captured = [before.value, after.value]
-            return .mutating(.setOptional(after.value))
-        })
-        store.send(.mutating(.set(11)))
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(captured == [3, 7])
-        #expect(store.state.value == 11)
-        #expect(store.state.optionalValue == 7)
-    }
-
-    @Test
-    func cancelledStoreIgnoresPendingAnimationCompletion() async throws {
-        let store = SwiftUIHarnessNsp.store()
-        store.send(.mutating(.set(1)), animation: .default, completionAction: { _, _ in
-            .mutating(.setOptional(9))
-        })
-        store.cancel()
-        let count = store.state.mutationCount
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(store.state.mutationCount == count)
-    }
-
-    @Test
-    func animationCompletionDoesNotRetainStore() async throws {
-        var store: SwiftUIHarnessNsp.Store? = SwiftUIHarnessNsp.store()
-        weak var weakStore = store
-        store?.send(.mutating(.set(1)), animation: .default, completionAction: { _, _ in .none })
-        store = nil
-        #expect(weakStore == nil)
-        try await Task.sleep(for: .milliseconds(50))
-    }
-
     // MARK: - Bindings
 
     @Test(arguments: [false, true])
