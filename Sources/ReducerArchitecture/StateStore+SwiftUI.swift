@@ -5,6 +5,28 @@
 import SwiftUI
 
 public extension StateStore {
+    /// Animates the synchronous action chain and reports a completion derived from its captured state transition.
+    /// Later state changes cannot replace the completion's identity; the reducer can reject stale completions.
+    @discardableResult
+    func send(
+        _ action: Action,
+        animation: Animation?,
+        completionCriteria: AnimationCompletionCriteria = .logicallyComplete,
+        completionAction: @escaping (State, State) -> Action,
+        file: String = #fileID, line: Int = #line
+    ) -> Task<Void, Never>? {
+        let previousState = state
+        var completion: Action = .none
+        return SwiftUI.withAnimation(animation, completionCriteria: completionCriteria, {
+            let task = send(action, animation, file: file, line: line)
+            completion = completionAction(previousState, state)
+            return task
+        }, completion: { [weak self] in
+            guard let self, !self.isCancelled else { return }
+            self.send(completion, file: file, line: line)
+        })
+    }
+
     /// Does not retain the store. After release, reads return the last observed value and writes are ignored.
     func binding<Value>(
         _ keyPath: KeyPath<State, Value>,
