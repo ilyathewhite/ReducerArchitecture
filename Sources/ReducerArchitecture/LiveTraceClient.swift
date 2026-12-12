@@ -166,6 +166,35 @@ private struct LiveTraceSocketProbe {
 }
 
 actor LiveTraceClient {
+    struct PatchBuffer {
+        let capacity: Int
+        private var pending: [LiveTraceEnvelope] = []
+        private(set) var isSending = false
+
+        init(capacity: Int) {
+            self.capacity = capacity
+        }
+
+        /// Returns true when a waiting patch was dropped.
+        mutating func enqueue(_ envelope: LiveTraceEnvelope) -> Bool {
+            pending.append(envelope)
+            guard pending.count > capacity else { return false }
+            pending.removeFirst()
+            return true
+        }
+
+        mutating func beginSending() -> LiveTraceEnvelope? {
+            guard !isSending, !pending.isEmpty else { return nil }
+            isSending = true
+            // The transport owns this patch until its completion arrives.
+            return pending.removeFirst()
+        }
+
+        mutating func finishSending() {
+            isSending = false
+        }
+    }
+
     private let sessionID: String
     private let config: LiveTraceConfig
     private let logger: Logger
@@ -180,9 +209,8 @@ actor LiveTraceClient {
     private var metadataByStoreID: [String: LiveTraceStoreMetadata] = [:]
     private var announcedStoreIDs: Set<String> = []
     private var pendingHelloStoreIDs: [String] = []
-    private var pendingPatches: [LiveTraceEnvelope] = []
+    private var patches: PatchBuffer
     private var sendingHelloStoreID: String?
-    private var isSendingPatch = false
     private var hasLoggedDroppedPatchWarning = false
     private var hasReportedConnectivityIssue = false
 
@@ -198,6 +226,7 @@ actor LiveTraceClient {
     ) {
         self.sessionID = sessionID
         self.config = config
+        patches = PatchBuffer(capacity: config.patchBufferCapacity)
         self.logger = logger
         self.connectivityProbe = connectivityProbe
         self.diagnosticSink = diagnosticSink
@@ -306,7 +335,7 @@ actor LiveTraceClient {
         metadataByStoreID = [:]
         announcedStoreIDs = []
         pendingHelloStoreIDs = []
-        pendingPatches = []
+        patches = PatchBuffer(capacity: config.patchBufferCapacity)
         cancelConnection()
     }
 
@@ -325,11 +354,8 @@ actor LiveTraceClient {
         _ patch: LiveTracePatch,
         storeInstanceID: String
     ) {
-        pendingPatches.append(.patch(sessionID: sessionID, storeInstanceID: storeInstanceID, patch: patch))
-        guard pendingPatches.count > config.patchBufferCapacity else { return }
-
-        pendingPatches.removeFirst(pendingPatches.count - config.patchBufferCapacity)
-        if !hasLoggedDroppedPatchWarning {
+        let dropped = patches.enqueue(.patch(sessionID: sessionID, storeInstanceID: storeInstanceID, patch: patch))
+        if dropped, !hasLoggedDroppedPatchWarning {
             logger.warning(
                 "Live trace patch buffer overflowed for \(self.sessionID, privacy: .public); older patches were dropped."
             )
@@ -341,7 +367,7 @@ actor LiveTraceClient {
         guard shouldKeepRunning else { return }
         guard isReady else { return }
         guard sendingHelloStoreID == nil else { return }
-        guard !isSendingPatch else { return }
+        guard !patches.isSending else { return }
 
         if let storeInstanceID = pendingHelloStoreIDs.first,
            let metadata = metadataByStoreID[storeInstanceID] {
@@ -354,12 +380,10 @@ actor LiveTraceClient {
             return
         }
 
-        guard let envelope = pendingPatches.first else { return }
-
-        isSendingPatch = true
-        send(envelope) { [weak self] didSendPatch in
+        guard let envelope = patches.beginSending() else { return }
+        send(envelope) { [weak self] _ in
             Task {
-                await self?.finishSendingPatch(didSendPatch: didSendPatch)
+                await self?.finishSendingPatch()
             }
         }
     }
@@ -376,11 +400,8 @@ actor LiveTraceClient {
         drainPendingEnvelopesIfPossible()
     }
 
-    private func finishSendingPatch(didSendPatch: Bool) {
-        isSendingPatch = false
-        if didSendPatch, !pendingPatches.isEmpty {
-            pendingPatches.removeFirst()
-        }
+    private func finishSendingPatch() {
+        patches.finishSending()
         drainPendingEnvelopesIfPossible()
     }
 
@@ -444,7 +465,7 @@ actor LiveTraceClient {
         connection = nil
         isReady = false
         sendingHelloStoreID = nil
-        isSendingPatch = false
+        patches.finishSending()
     }
 }
 #endif

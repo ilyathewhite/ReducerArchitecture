@@ -738,6 +738,38 @@ extension SessionTraceTests.StateStoreSessionTracePersistenceTests {
         )
     }
 
+    @Test(arguments: [1, 3])
+    func acknowledgingAnInFlightPatchPreservesWaitingPatches(capacity: Int) {
+        func patch(_ index: Int) -> LiveTraceEnvelope {
+            let edge = SessionGraph.EmittedActionEdge(
+                order: index, effectID: .init(rawValue: "e1"), nodeID: "a\(index)", emissionIndex: index
+            )
+            return .patch(sessionID: "session", storeInstanceID: "store", patch: .appendEdge(.emittedAction(edge)))
+        }
+
+        var buffer = LiveTraceClient.PatchBuffer(capacity: capacity)
+        let droppedFirst = buffer.enqueue(patch(1))
+        #expect(!droppedFirst)
+        #expect(buffer.beginSending() == patch(1))
+        for index in 2...(capacity + 1) {
+            let dropped = buffer.enqueue(patch(index))
+            #expect(!dropped)
+            #expect(buffer.beginSending() == nil)
+        }
+        if capacity > 1 {
+            let dropped = buffer.enqueue(patch(capacity + 2))
+            #expect(dropped)
+        }
+        buffer.finishSending()
+        let first = capacity == 1 ? 2 : 3
+        for index in first..<(first + capacity) {
+            #expect(buffer.beginSending() == patch(index))
+            #expect(buffer.beginSending() == nil)
+            buffer.finishSending()
+        }
+        #expect(buffer.beginSending() == nil)
+    }
+
     // Attempt live tracing while the viewer is absent.
     // Expect one human-readable connectivity error is surfaced and no further retries occur.
     @Test
