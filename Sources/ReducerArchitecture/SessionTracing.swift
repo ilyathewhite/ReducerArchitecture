@@ -276,6 +276,19 @@ extension StateStore {
         let hasAnimation: Bool
     }
 
+    /// Finish on the recorder that began the effect, without retaining the store across suspension.
+    struct SessionTraceEffectScope {
+        let recorder: SessionGraphRecorder?
+        let effectID: SessionGraph.EffectID?
+        let animationGroupID: String?
+
+        @MainActor
+        func complete(cancelled: Bool) {
+            guard let effectID else { return }
+            recorder?.completeEffect(effectID, cancelled: cancelled)
+        }
+    }
+
     /// Opaque tracing state for one in-flight action.
     ///
     /// `beginSessionTraceActionIfNeeded` returns this value before reducer/effect execution.
@@ -916,18 +929,19 @@ extension StateStore {
         trace.recorder?.cancelAllActiveEffects()
     }
 
-    /// Starts tracing an effect and returns the effect id plus inherited animation grouping.
+    /// Synchronous reducer output inherits the action's trace without opening a separate effect.
     func beginSessionTraceEffectIfNeeded(
         _ effect: Effect,
-        trace: SessionTraceEffectContext
-    ) -> (effectID: SessionGraph.EffectID?, animationGroupID: String?) {
+        trace: SessionTraceEffectContext,
+        dispatchingSyncEffect: Bool
+    ) -> SessionTraceEffectScope {
         var animationGroupID = trace.inheritedAnimationGroupID
+        guard !dispatchingSyncEffect, let recorder = sessionGraphTraceRecorder else {
+            return .init(recorder: nil, effectID: nil, animationGroupID: animationGroupID)
+        }
         let descriptor = Self.sessionTraceEffectDescriptor(for: effect)
         guard descriptor.kind != .none else {
-            return (effectID: nil, animationGroupID: animationGroupID)
-        }
-        guard let recorder = sessionGraphTraceRecorder else {
-            return (effectID: nil, animationGroupID: animationGroupID)
+            return .init(recorder: nil, effectID: nil, animationGroupID: animationGroupID)
         }
 
         if animationGroupID == nil, descriptor.hasAnimation {
@@ -942,19 +956,7 @@ extension StateStore {
             nestedLevel: nestedLevel,
             animationGroupID: animationGroupID
         )
-        return (effectID: effectID, animationGroupID: animationGroupID)
-    }
-
-    /// Starts tracing an effect unless it is being dispatched synchronously from reducer output.
-    func beginSessionTraceEffectIfNeeded(
-        _ effect: Effect,
-        trace: SessionTraceEffectContext,
-        dispatchingSyncEffect: Bool
-    ) -> (effectID: SessionGraph.EffectID?, animationGroupID: String?) {
-        if dispatchingSyncEffect {
-            return (effectID: nil, animationGroupID: trace.inheritedAnimationGroupID)
-        }
-        return beginSessionTraceEffectIfNeeded(effect, trace: trace)
+        return .init(recorder: recorder, effectID: effectID, animationGroupID: animationGroupID)
     }
 
     /// Starts tracing a batch node for grouped action emissions when tracing is enabled.
@@ -994,6 +996,14 @@ import SwiftUI
 
 extension StateStore {
     struct SessionTraceID: Sendable {}
+
+    struct SessionTraceEffectScope {
+        let effectID: SessionTraceID? = nil
+        let animationGroupID: String? = nil
+
+        @inline(__always)
+        func complete(cancelled: Bool) {}
+    }
 
     struct SessionTraceSendContext: Sendable {
         static var user: Self { Self() }
@@ -1053,8 +1063,8 @@ extension StateStore {
         _ effect: Effect,
         trace: SessionTraceEffectContext,
         dispatchingSyncEffect: Bool
-    ) -> (effectID: SessionTraceID?, animationGroupID: String?) {
-        (nil, nil)
+    ) -> SessionTraceEffectScope {
+        .init()
     }
 
     @inline(__always)

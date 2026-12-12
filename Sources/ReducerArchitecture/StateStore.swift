@@ -332,9 +332,11 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
         animation: Animation?,
         asyncAction: @escaping @MainActor () async -> Action,
         storeProvider: @escaping () -> StateStore?,
+        effectTrace: SessionTraceEffectScope,
         trace: SessionTraceSendContext = .system
     ) -> Task<Void, Never> {
         taskManager.addTask(cancellingPreviousWithKey: key) {
+            defer { effectTrace.complete(cancelled: Task.isCancelled) }
             await runAsyncAction(asyncAction, animation: animation, storeProvider: storeProvider, trace: trace)
         }
     }
@@ -344,6 +346,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
         cancellingPreviousWithKey key: String? = nil,
         asyncActionSequence: @escaping @MainActor (_ callback: Effect.AsyncActionCallback) async -> Void,
         storeProvider: @escaping () -> StateStore?,
+        effectTrace: SessionTraceEffectScope,
         trace: SessionTraceSendContext = .system
     ) -> Task<Void, Never> {
         let source = MainActorValueSource<(Action, Animation?, String, Int)>()
@@ -366,6 +369,8 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
         }
 
         let consumer = taskManager.addTask(cancellingPreviousWithKey: key.map { "\($0)-consumer" }) {
+            // All buffered emissions have been dispatched when the consumer returns.
+            defer { effectTrace.complete(cancelled: Task.isCancelled || producer.isCancelled) }
             await consumeActions(
                 iterator: iterator,
                 storeProvider: storeProvider,
@@ -418,6 +423,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
         )
         switch effect {
         case let .action(action, anim):
+            defer { effectTrace.complete(cancelled: false) }
             let traceParameters = sessionTraceParametersForEffectAction(
                 dispatchingSyncEffect: dispatchingSyncEffect,
                 trace: trace,
@@ -436,6 +442,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
             )
 
         case let .actions(actions, anim):
+            defer { effectTrace.complete(cancelled: false) }
             let traceParameters = sessionTraceBatchParametersForEffectActions(
                 dispatchingSyncEffect: dispatchingSyncEffect,
                 trace: trace,
@@ -474,6 +481,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
                 animation: anim,
                 asyncAction: f,
                 storeProvider: { [weak self] in self },
+                effectTrace: effectTrace,
                 trace: effectActionTrace
             )
 
@@ -487,6 +495,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
                 animation: anim,
                 asyncAction: f,
                 storeProvider: { [weak self] in self },
+                effectTrace: effectTrace,
                 trace: effectActionTrace
             )
 
@@ -495,6 +504,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
                 assertionFailure()
             }
             return taskManager.addTask { [weak self] in
+                defer { effectTrace.complete(cancelled: Task.isCancelled) }
                 let actions = await f()
                 let traceParameters: SessionTraceSendContext
                 do { // capture store temporarily to get trace parameters
@@ -529,6 +539,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
                 taskManager: taskManager,
                 asyncActionSequence: f,
                 storeProvider: { [weak self] in self },
+                effectTrace: effectTrace,
                 trace: effectActionTrace
             )
 
@@ -541,6 +552,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
                 cancellingPreviousWithKey: key,
                 asyncActionSequence: f,
                 storeProvider: { [weak self] in self },
+                effectTrace: effectTrace,
                 trace: effectActionTrace
             )
 
@@ -552,6 +564,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
             // Register before scheduling so values sent immediately after addEffect are buffered.
             let iterator = sequence.makeAsyncIterator()
             return taskManager.addTask { [weak self] in
+                defer { effectTrace.complete(cancelled: Task.isCancelled) }
                 await Self.consumeActions(
                     iterator: iterator,
                     storeProvider: { [weak self] in self },
@@ -567,6 +580,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
             let source = MainActorValueSource<Action>()
             let iterator = source.values.makeAsyncIterator()
             return taskManager.addTask { [weak self] in
+                defer { effectTrace.complete(cancelled: Task.isCancelled) }
                 // Combine may emit on any queue. Deliver to the main actor before handling non-Sendable actions.
                 let cancellable = publisher.receive(on: DispatchQueue.main).sink(
                     receiveCompletion: { _ in

@@ -1,4 +1,5 @@
 #if DEBUG
+import Combine
 import Foundation
 import FoundationEx
 import AsyncAlgorithms
@@ -298,6 +299,52 @@ extension SessionTraceTests.SessionGraphTests {
         #expect(emittedActions.count == 2)
         #expect(emittedActions.allSatisfy { $0.animationGroupID == effect.animationGroupID })
         #expect(store.state.values == [1, 2])
+    }
+
+    @Test
+    func completedEffectsStayFinishedAfterKeyReuseAndStoreCancellation() async throws {
+        typealias Store = SessionGraphHarnessNsp.Store
+        let store = SessionGraphHarnessNsp.store()
+        let collectionTask = liveTraceCollectionTask(for: store)
+        let action = Store.Action.mutating(.append(1))
+        let effects: [Store.Effect] = [
+            .action(action), .actions([action]),
+            .asyncAction { action }, .asyncActions { [action] },
+            .asyncActionLatest(key: "same") { action },
+            .asyncActionLatest(key: "same") { action },
+            .asyncActionSequence { send in send(action) },
+            .asyncActionSequenceLatest(key: "stream") { send in send(action) },
+            .asyncSequence([action].async),
+            .publisher(Just(action).eraseToAnyPublisher())
+        ]
+        for effect in effects { await store.addEffect(effect)?.value }
+        store.cancel()
+        let graph = try await collectionTask.value.sessionGraph
+        let nodes = graph.nodes.compactMap { node -> SessionGraph.EffectNode? in
+            guard case .effect(let effect) = node else { return nil }
+            return effect
+        }
+        #expect(store.state.values.count == effects.count)
+        #expect(nodes.count == effects.count)
+        #expect(nodes.allSatisfy { $0.lifecycle == .finished && $0.endOrder != nil })
+    }
+
+    @Test
+    func replacingAnInFlightEffectCancelsOnlyItsPredecessor() async throws {
+        let store = SessionGraphHarnessNsp.store()
+        let collectionTask = liveTraceCollectionTask(for: store)
+        let first = store.addEffect(.asyncActionLatest(key: "load") { .mutating(.append(1)) })
+        let next = store.addEffect(.asyncActionLatest(key: "load") { .mutating(.append(2)) })
+        await first?.value
+        await next?.value
+        store.cancel()
+        let graph = try await collectionTask.value.sessionGraph
+        let nodes = graph.nodes.compactMap { node -> SessionGraph.EffectNode? in
+            guard case .effect(let effect) = node else { return nil }
+            return effect
+        }.sorted { $0.order < $1.order }
+        #expect(store.state.values == [2])
+        #expect(nodes.map(\.lifecycle) == [.cancelled, .finished])
     }
 
     @Test
