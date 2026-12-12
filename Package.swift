@@ -24,7 +24,6 @@ let package = Package(
             dependencies: [
                 "FoundationEx",
                 "AsyncNavigation",
-                .product(name: "AsyncAlgorithms", package: "swift-async-algorithms"),
                 .product(name: "Tagged", package: "swift-tagged"),
                 "GraphStorage"
             ],
@@ -52,7 +51,11 @@ let package = Package(
         ),
         .testTarget(
             name: "ReducerArchitectureTests",
-            dependencies: ["ReducerArchitecture", "TestSupport"],
+            dependencies: [
+                "ReducerArchitecture",
+                "TestSupport",
+                .product(name: "AsyncAlgorithms", package: "swift-async-algorithms")
+            ],
             path: "Tests",
             exclude: ["TestApp", "TestSupport", ".DS_Store"]
         )

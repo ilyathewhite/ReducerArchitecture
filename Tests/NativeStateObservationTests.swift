@@ -1,10 +1,14 @@
 import Combine
+import Foundation
+import Synchronization
 import Testing
 @testable import ReducerArchitecture
 
 private final class ObservationPayload: Equatable {
     let value: Int
+    var onRelease: (() -> Void)?
     init(_ value: Int) { self.value = value }
+    deinit { onRelease?() }
 
     static func == (lhs: ObservationPayload, rhs: ObservationPayload) -> Bool {
         MainActor.assertIsolated()
@@ -34,6 +38,26 @@ extension StateStoreTests {
 }
 
 extension StateStoreTests.NativeStateObservationTests {
+    @TaskLocal private static var inCallback = false
+
+    @Test
+    func synchronousStoreReleaseFinishesObservationAndOutput() async {
+        // Simulate SwiftUI tearing down a screen outside a Swift task.
+        let (output, iterator) = await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                Self.$inCallback.withValue(true) {
+                    let store = StateObservationNsp.Store(.init(value: ObservationPayload(1)), env: ())
+                    let values: MainActorSequence<ObservationPayload?> = store.values(on: \.value)
+                    continuation.resume(returning: (store.publishedValue, values.makeAsyncIterator()))
+                }
+            }
+        }
+        #expect(output.isFinished)
+        var values = iterator
+        #expect(await values.next()??.value == 1)
+        #expect(await values.next() == nil)
+    }
+
     @Test(arguments: [false, true])
     func valuesAndUpdatesMatchPublishers(onlyUpdates: Bool) async {
         let store = StateObservationNsp.Store(.init(), env: ())
@@ -55,6 +79,42 @@ extension StateStoreTests.NativeStateObservationTests {
 
         #expect(received == published)
         #expect(received == (onlyUpdates ? [1, nil, 2] : [nil, nil, 1, 1, nil, nil, 2, 2]))
+    }
+
+    @Test
+    func synchronousReleaseOfDistinctIteratorDropsItsPreviousValue() async {
+        let store = StateObservationNsp.Store(.init(value: ObservationPayload(1)), env: ())
+        let wasReleased = { [weak previous = store.state.value] in previous == nil }
+        let values: MainActorSequence<ObservationPayload?> = store.distinctValues(on: \.value)
+        var iterator: MainActorSequence<ObservationPayload?>.Iterator? = values.makeAsyncIterator()
+        #expect(await iterator!.next()??.value == 1)
+        store.send(.mutating(.set(nil)))
+        #expect(!wasReleased())
+
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                Self.$inCallback.withValue(true) { iterator = nil }
+                continuation.resume()
+            }
+        }
+        #expect(wasReleased())
+        #expect(!store.isCancelled)
+    }
+
+    @Test
+    func distinctIteratorReleasedInBackgroundClearsItsPreviousValueOnMainActor() async {
+        let (released, continuation) = AsyncStream<Bool>.makeStream()
+        let store = StateObservationNsp.Store(.init(value: ObservationPayload(1)), env: ())
+        store.state.value?.onRelease = { continuation.yield(Thread.isMainThread) }
+        let values: MainActorSequence<ObservationPayload?> = store.distinctValues(on: \.value)
+        var iterator: MainActorSequence<ObservationPayload?>.Iterator? = values.makeAsyncIterator()
+        #expect(await iterator!.next()??.value == 1)
+        store.send(.mutating(.set(nil)))
+        let owner = Mutex(iterator)
+        iterator = nil
+        await Task.detached { owner.withLock { $0 = nil } }.value
+        var result = released.makeAsyncIterator()
+        #expect(await result.next() == true)
     }
 
     @Test

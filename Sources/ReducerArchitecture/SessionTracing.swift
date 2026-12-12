@@ -494,7 +494,7 @@ extension StateStore {
 
         if logConfig.liveTraceEnabled != nil, liveTraceConfig.networkEnabled {
             recorder.setLiveClient(
-                SharedTraceSessionManager.shared.networkClient(logger: logConfig.logger),
+                SharedTraceSessionManager.shared.networkClient(logger: logger),
                 metadata: metadata
             )
         }

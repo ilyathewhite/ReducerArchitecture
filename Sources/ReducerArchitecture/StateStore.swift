@@ -16,8 +16,24 @@ public func withAnimation<Result>(_ animation: Animation? = nil, _ body: () thro
 
 import Foundation
 import Combine
-import AsyncAlgorithms
 import os
+
+// Isolated deinits can crash during synchronous SwiftUI callbacks on older runtimes.
+// https://github.com/swiftlang/swift/issues/88036
+private final class ObservationLifetime {
+    private let finish: @MainActor @Sendable () -> Void
+
+    init(_ finish: @escaping @MainActor @Sendable () -> Void) { self.finish = finish }
+
+    deinit {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { [finish] in finish() }
+        }
+        else {
+            Task { @MainActor [finish] in finish() }
+        }
+    }
+}
 
 private func apply<T>(_ animation: Animation? = nil, _ body: () -> T) -> T {
     if let animation {
@@ -210,16 +226,16 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
 
     public var children: [String: any BasicViewModel] = [:]
 
-    public var logConfig = LogConfig() {
+    public var logConfig: LogConfig {
         didSet {
+            logger = logConfig.logger
 #if DEBUG
             handleLogConfigDidChange(previousConfig: oldValue)
 #endif
         }
     }
-    internal var logger: Logger {
-        logConfig.logger
-    }
+    // Teardown needs the sendable logger without accessing the action callback in LogConfig.
+    private(set) var logger: Logger
 #if DEBUG
     /// Recorder for one store's live trace stream.
     ///
@@ -238,6 +254,7 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
     }
     private let stateValues: MainActorValueSource<State>
     public let publishedValue = PublishedValues<PublishedValue>()
+    private let observationLifetime: ObservationLifetime
     @Published public private(set) var isCancelled = false
 
     nonisolated
@@ -246,6 +263,9 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
     }
 
     public init(_ initialValue: State, env: Environment?) {
+        let config = LogConfig()
+        self.logConfig = config
+        self.logger = config.logger
         self.name = Self.storeDefaultKey
 #if DEBUG
         self.isSessionGraphTracingActive = false
@@ -257,6 +277,10 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
 #endif
         self.state = initialValue
         self.stateValues = MainActorValueSource(initialValue: initialValue)
+        self.observationLifetime = ObservationLifetime { [publishedValue, stateValues] in
+            publishedValue.finish()
+            stateValues.finish()
+        }
         self.environment = env
 
 #if DEBUG
@@ -268,18 +292,12 @@ public final class StateStore<Nsp: StoreNamespace>: AnyStore {
 #endif
     }
 
-#if compiler(<6.4)
-    // Avoid the generic isolated-deinit optimizer crash: https://github.com/swiftlang/swift/issues/87462
-    @_optimize(none)
-#endif
-    isolated deinit {
-        publishedValue.finish()
-        stateValues.finish()
+    deinit {
 #if DEBUG
         Self.notifyLiveTraceStoreEndedOnDeinit(
             metadata: liveTraceMetadata,
             handler: liveTraceHandler,
-            logger: logConfig.logger
+            logger: logger
         )
 #endif
     }
@@ -902,35 +920,27 @@ public extension StateStore {
         distinctValues(on: keyPath, compare: { $0 == $1 })
     }
 
-    // AsyncAlgorithms' removeDuplicates accepts a nonisolated @Sendable async predicate.
-    // The store's MainActor isolation does not extend into that operator, so passing our
-    // MainActor comparison requires Sendable arguments. This MainActor class is implicitly
-    // Sendable while access to its payload and its destruction remain on MainActor.
-    // Unlike PublishedValue, observed state values do not have to conform to Sendable.
-    @MainActor
-    private final class ObservedStateValue<Value> {
-        let value: Value
-        init(_ value: Value) { self.value = value }
-#if compiler(<6.4)
-        // Avoid the generic isolated-deinit optimizer crash: https://github.com/swiftlang/swift/issues/87462
-        @_optimize(none)
-#endif
-        isolated deinit {}
-    }
-
     /// Current value followed by distinct changes. Values and comparisons remain on the main actor.
     func distinctValues<Value>(
         on keyPath: KeyPath<State, Value>,
         compare: @escaping (Value, Value) -> Bool
     ) -> MainActorSequence<Value> {
-        let compareValues: @MainActor @Sendable (ObservedStateValue<Value>, ObservedStateValue<Value>) async -> Bool = {
-            compare($0.value, $1.value)
-        }
         let stateValues: MainActorSequence<Value> = values(on: keyPath)
-        let values = stateValues.map { ObservedStateValue($0) }.removeDuplicates(by: compareValues)
         return MainActorSequence {
-            var iterator = values.makeAsyncIterator()
-            return { await iterator.next(isolation: MainActor.shared)?.value }
+            var iterator = stateValues.makeAsyncIterator()
+            var previous: Value?
+            // A detached consumer can drop the iterator while it still holds non-Sendable state.
+            let lifetime = ObservationLifetime { previous = nil }
+            return {
+                defer { withExtendedLifetime(lifetime) {} }
+                while let value = await iterator.next() {
+                    if let previous, compare(previous, value) { continue }
+                    previous = value
+                    return value
+                }
+                previous = nil
+                return nil
+            }
         }
     }
 
